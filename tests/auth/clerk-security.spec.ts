@@ -69,6 +69,35 @@ test("non-production Clerk configuration rejects mixed instance key types", () =
   } as NodeJS.ProcessEnv)).toMatch(/same instance type/);
 });
 
+test("Vercel Preview allows paired Clerk test keys while Vercel Production enforces live keys and admin IDs", () => {
+  expect(clerkConfigurationIssue({
+    NODE_ENV: "production",
+    VERCEL_ENV: "preview",
+    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_example",
+    CLERK_SECRET_KEY: "sk_test_example",
+  } as NodeJS.ProcessEnv)).toBeNull();
+  expect(clerkConfigurationIssue({
+    NODE_ENV: "production",
+    VERCEL_ENV: "preview",
+    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_live_example",
+    CLERK_SECRET_KEY: "sk_test_example",
+  } as NodeJS.ProcessEnv)).toMatch(/same instance type/);
+  expect(clerkConfigurationIssue({
+    NODE_ENV: "production",
+    VERCEL_ENV: "production",
+    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_example",
+    CLERK_SECRET_KEY: "sk_test_example",
+    ADMIN_CLERK_USER_IDS: "user_production_admin",
+  } as NodeJS.ProcessEnv)).toMatch(/live keys/);
+  expect(clerkConfigurationIssue({
+    NODE_ENV: "production",
+    VERCEL_ENV: "production",
+    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_live_example",
+    CLERK_SECRET_KEY: "sk_live_example",
+    ADMIN_CLERK_USER_IDS: "",
+  } as NodeJS.ProcessEnv)).toMatch(/ADMIN_CLERK_USER_IDS/);
+});
+
 test("authentication redirects allow only internal application paths", () => {
   expect(safeInternalRedirect("/dashboard/creator?tab=profile")).toBe("/dashboard/creator?tab=profile");
   for (const unsafe of ["https://evil.example", "//evil.example", "/\\evil.example", "javascript:alert(1)"]) {

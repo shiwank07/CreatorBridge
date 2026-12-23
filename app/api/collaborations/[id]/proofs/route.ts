@@ -7,7 +7,7 @@ import { connectDB, hasMongoUri } from "@/lib/db";
 import { BrandInquiry } from "@/lib/models/BrandInquiry";
 import { ProofUpload } from "@/lib/models/ProofUpload";
 import { User } from "@/lib/models/User";
-import { inspectProofImage, MAX_PROOF_FILE_SIZE, sanitizedFilename, uploadsBucket } from "@/lib/private-uploads";
+import { inspectProofImage, MAX_PROOF_FILE_SIZE, MAX_TOTAL_PROOF_UPLOAD_SIZE, R2ConfigurationError, sanitizedFilename, uploadsBucket, type UploadsBucket } from "@/lib/private-uploads";
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   if (!hasMongoUri()) return NextResponse.json({ error: "MongoDB is not configured yet." }, { status: 503 });
@@ -27,26 +27,37 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const files = form.getAll("files").filter((value): value is File => value instanceof File);
   const maxFiles = proofType === "payment" ? 1 : 5;
   if (!files.length || files.length > maxFiles) return NextResponse.json({ error: `Submit between 1 and ${maxFiles} screenshot${maxFiles > 1 ? "s" : ""}.` }, { status: 400 });
+  const totalSize = files.reduce((sum, file) => sum + file.size, 0);
+  if (totalSize > MAX_TOTAL_PROOF_UPLOAD_SIZE) return NextResponse.json({ error: "Combined screenshot size must be 4 MB or smaller per request." }, { status: 413 });
   const transactionId = String(form.get("transactionId") ?? "").trim().slice(0, 120);
   const note = String(form.get("note") ?? "").trim().slice(0, 1000);
-  const saved: string[] = [];
+  const uncommittedKeys: string[] = [];
+  let bucket: UploadsBucket | null = null;
   try {
-    const bucket = await uploadsBucket();
+    bucket = await uploadsBucket();
+    const prepared: Array<{ file: File; buffer: ArrayBuffer; image: NonNullable<ReturnType<typeof inspectProofImage>> }> = [];
     for (const file of files) {
       if (file.size < 1 || file.size > MAX_PROOF_FILE_SIZE) return NextResponse.json({ error: "Each screenshot must be 1 MB or smaller." }, { status: 413 });
       const buffer = await file.arrayBuffer();
       const image = inspectProofImage(new Uint8Array(buffer), file.type);
       if (!image) return NextResponse.json({ error: "Only genuine JPEG, PNG, or WebP images are allowed." }, { status: 415 });
-      const folder = proofType === "payment" ? "payment-proofs" : "campaign-proofs";
+      prepared.push({ file, buffer, image });
+    }
+    const folder = proofType === "payment" ? "payment-proofs" : "campaign-proofs";
+    for (const { file, buffer, image } of prepared) {
       const key = `collaborations/${collaboration._id}/${folder}/${randomUUID()}.${image.extension}`;
       await bucket.put(key, buffer, { httpMetadata: { contentType: image.mimeType }, customMetadata: { originalFilename: sanitizedFilename(file.name) } });
-      saved.push(key);
+      uncommittedKeys.push(key);
       const record = await ProofUpload.create({ collaborationId: collaboration._id, uploaderUserId: user._id, uploaderClerkId: clerkId, objectKey: key, originalFilename: sanitizedFilename(file.name), mimeType: image.mimeType, fileSize: file.size, proofType, transactionId, note });
+      uncommittedKeys.pop();
       if (proofType === "payment") return NextResponse.json({ ok: true, proofIds: [record._id.toString()] });
     }
     return NextResponse.json({ ok: true });
   } catch (error) {
-    if (error instanceof Error && error.message.includes("BRANZZO_UPLOADS")) return NextResponse.json({ error: error.message }, { status: 503 });
+    if (bucket && uncommittedKeys.length) {
+      await Promise.allSettled(uncommittedKeys.map((key) => bucket!.delete(key)));
+    }
+    if (error instanceof R2ConfigurationError) return NextResponse.json({ error: error.message }, { status: 503 });
     return NextResponse.json({ error: "Could not store proof securely." }, { status: 500 });
   }
 }

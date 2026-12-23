@@ -10,8 +10,16 @@ import {
 import { Readable } from "node:stream";
 
 export const MAX_PROOF_FILE_SIZE = 1024 * 1024;
+export const MAX_TOTAL_PROOF_UPLOAD_SIZE = 4 * 1024 * 1024;
 export const PROOF_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 type ProofMime = (typeof PROOF_MIME_TYPES)[number];
+
+export class R2ConfigurationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "R2ConfigurationError";
+  }
+}
 
 export type R2Environment = {
   R2_ENDPOINT?: string;
@@ -68,7 +76,7 @@ const defaultCommandFactories: R2CommandFactories = {
 
 function configuredEnvironment(environment: R2Environment) {
   for (const name of requiredConfiguration) {
-    if (!environment[name]?.trim()) throw new Error(`${name} is not configured.`);
+    if (!environment[name]?.trim()) throw new R2ConfigurationError(`${name} is not configured.`);
   }
 
   return {

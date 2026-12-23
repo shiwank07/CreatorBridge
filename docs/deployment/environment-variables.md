@@ -26,13 +26,24 @@ These values are embedded into browser bundles when referenced by client code an
 | Variable | Required | Environments | Purpose | Configure in | Public |
 | --- | --- | --- | --- | --- | --- |
 | `CLERK_SECRET_KEY` | Production authentication | Preview, production | Server-side Clerk API authentication | `wrangler secret put CLERK_SECRET_KEY` | No |
-| `CLERK_WEBHOOK_SECRET` | If Clerk webhooks are enabled | Preview, production | Verifies Clerk webhook signatures | `wrangler secret put CLERK_WEBHOOK_SECRET` | No |
-| `MONGODB_URI` | Database-backed features | Preview, production | TLS MongoDB Atlas connection URI | `wrangler secret put MONGODB_URI` | No |
-| `MONGODB_DB_NAME` | Recommended | Preview, production | Selects the application database | Cloudflare encrypted secret or non-secret Worker variable | No |
-| `ADMIN_EMAILS` | Required for email-based admin authorization | Production | Comma-separated admin allowlist | Cloudflare encrypted secret | No |
-| `RESEND_API_KEY` | If outbound email is enabled | Preview, production | Resend API credential | `wrangler secret put RESEND_API_KEY` | No |
-| `EMAIL_FROM` | If outbound email is enabled | Preview, production | Verified sender identity | Cloudflare variable | Not sensitive, but server-only |
-| `BRANZZO_PUBLIC_URL` | If email logos are enabled | Preview, production | Absolute public base URL for email assets | Cloudflare variable | Yes |
+| `CLERK_WEBHOOK_SECRET` | Fallback if `CLERK_WEBHOOK_SIGNING_SECRET` is unset | Preview, production | Verifies Clerk webhook signatures | Hosting secret store | No |
+| `CLERK_WEBHOOK_SIGNING_SECRET` | Preferred if Clerk webhooks are enabled | Preview, production | Verifies Clerk webhook signatures | Hosting secret store | No |
+| `MONGODB_URI` | Database-backed features | Preview, production | TLS MongoDB Atlas connection URI | Hosting secret store | No |
+| `MONGODB_DB_NAME` | Recommended | Preview, production | Selects the application database | Encrypted secret or env variable | No |
+| `ADMIN_CLERK_USER_IDS` | **Required in production** | Production (optional preview) | Immutable comma-separated Clerk user ID allowlist for admin access | Hosting secret store | No |
+| `ADMIN_EMAILS` | Non-production fallback only | Local/preview/E2E (ignored in strict production) | Comma-separated admin email allowlist | Hosting secret store | No |
+| `R2_ENDPOINT` | Private proof uploads | Preview, production | Cloudflare R2 S3-compatible endpoint (`https://<account-id>.r2.cloudflarestorage.com`) | Hosting secret/env store | No |
+| `R2_ACCESS_KEY_ID` | Private proof uploads | Preview, production | Scoped R2 S3 API access key ID | Hosting secret store | No |
+| `R2_SECRET_ACCESS_KEY` | Private proof uploads | Preview, production | Scoped R2 S3 API secret access key | Hosting secret store | No |
+| `R2_BUCKET_NAME` | Private proof uploads | Preview, production | Private R2 bucket name (use a separate bucket for preview) | Hosting env store | No |
+| `RESEND_API_KEY` | If outbound email is enabled | Preview, production | Resend API credential | Hosting secret store | No |
+| `RESEND_WEBHOOK_SECRET` | If Resend webhooks are enabled | Preview, production | Verifies Resend Svix webhook signatures | Hosting secret store | No |
+| `EMAIL_FROM` | Optional (has default) | Preview, production | Verified sender identity (`@updates.branzzo.com`) | Hosting env store | Not sensitive, server-only |
+| `EMAIL_SECURITY_FROM` | Optional (has default) | Preview, production | Verified security sender identity (`@updates.branzzo.com`) | Hosting env store | Not sensitive, server-only |
+| `EMAIL_REPLY_TO` | Optional (has default) | Preview, production | Reply-to address | Hosting env store | Not sensitive |
+| `EMAIL_LOGO_URL` | Optional override | Preview, production | Public HTTPS URL for email logo | Hosting env store | Yes |
+| `EMAIL_ASSET_BASE_URL` | Optional | Preview, production | Public HTTPS asset origin for deriving `/branding/branzzo-logo.png` | Hosting env store | Yes |
+| `APP_URL` | Optional fallback | Preview, production | Server-side fallback origin for email logo resolution | Hosting env store | Yes |
 | `SEED_ALLOW_PRODUCTION` | Normally unset | Controlled maintenance only | Explicit guard for production seed execution | Operator shell only | No |
 | `SEED_TEST_PASSWORD` | Seed operation only | Isolated test data only | Password used by the seed script | Operator or CI secret store | No |
 
@@ -61,6 +72,8 @@ Forked pull requests do not receive repository secrets. Public tests still run; 
 Trusted CI does not silently skip these gates: internal CI requires `ANALYTICS_TEST_MONGODB_URI`, while authenticated browser tests require the protected GitHub `e2e` environment. Only untrusted forks may run the public secret-free subset.
 # Private proof uploads
 
-Payment and campaign proof screenshots use the private `BRANZZO_UPLOADS` R2 binding. This is a Worker binding, not an environment secret. Production must bind it to `branzzo-uploads`; staging should use a separate bucket such as `branzzo-uploads-staging`. Never bind uploads to `branzzo-incremental-cache` and do not enable public bucket access.
+Payment and campaign proof screenshots use the private Cloudflare R2 bucket via the AWS S3-compatible client (`@aws-sdk/client-s3`). Configure `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_BUCKET_NAME` in the hosting environment (for example Railway or Vercel). Production should target `branzzo-uploads`; preview/staging should use a separate bucket such as `branzzo-uploads-staging`. Never enable public bucket access.
+
+On Vercel, `VERCEL_ENV` distinguishes `preview` from `production` even though Vercel sets `NODE_ENV=production` for both. `lib/clerk-config.ts` uses `VERCEL_ENV` so Preview deployments can safely use paired Clerk test keys (`pk_test_` / `sk_test_`), while Production strictly enforces live keys and `ADMIN_CLERK_USER_IDS`.
 
 `EMAIL_LOGO_URL` remains an optional backward-compatible override. By default email templates derive the verified `/branding/branzzo-logo.png` asset from `APP_URL`, then `NEXT_PUBLIC_APP_URL`.

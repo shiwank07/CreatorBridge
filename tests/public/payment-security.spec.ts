@@ -13,6 +13,8 @@ import {
   createR2UploadsAdapter,
   inspectProofImage,
   MAX_PROOF_FILE_SIZE,
+  MAX_TOTAL_PROOF_UPLOAD_SIZE,
+  R2ConfigurationError,
   type R2CommandClient,
   type R2Environment,
 } from "../../lib/private-uploads";
@@ -299,7 +301,7 @@ for (const missingName of ["R2_ENDPOINT", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_
 
     const error = await adapter.get("object-key").catch((caught: unknown) => caught);
 
-    expect(error).toBeInstanceOf(Error);
+    expect(error).toBeInstanceOf(R2ConfigurationError);
     expect((error as Error).message).toContain(missingName);
     for (const secret of secretValues) expect((error as Error).message).not.toContain(secret);
     expect(clientConfigurations).toHaveLength(0);
@@ -329,8 +331,16 @@ test("Node R2 client is lazy and reused by repeated operations in one process", 
 
 test("proof object keys remain private MongoDB fields with the existing format", () => {
   const uploadRoute = fs.readFileSync(path.join(process.cwd(), "app/api/collaborations/[id]/proofs/route.ts"), "utf8");
+  const downloadRoute = fs.readFileSync(path.join(process.cwd(), "app/api/collaborations/[id]/proofs/[proofId]/route.ts"), "utf8");
   const model = fs.readFileSync(path.join(process.cwd(), "lib/models/ProofUpload.ts"), "utf8");
   expect(uploadRoute).toContain('const key = `collaborations/${collaboration._id}/${folder}/${randomUUID()}.${image.extension}`');
   expect(uploadRoute).toContain("objectKey: key");
+  expect(uploadRoute).toContain("R2ConfigurationError");
+  expect(uploadRoute).toContain("MAX_TOTAL_PROOF_UPLOAD_SIZE");
+  expect(uploadRoute).toContain("uncommittedKeys");
+  expect(uploadRoute).not.toContain("BRANZZO_UPLOADS");
+  expect(downloadRoute).toContain("R2ConfigurationError");
+  expect(downloadRoute).not.toContain("BRANZZO_UPLOADS");
+  expect(MAX_TOTAL_PROOF_UPLOAD_SIZE).toBe(4 * 1024 * 1024);
   expect(model).toContain("objectKey: { type: String, required: true, unique: true, select: false }");
 });

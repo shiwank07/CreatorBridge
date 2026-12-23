@@ -6,7 +6,7 @@ import { connectDB } from "@/lib/db";
 import { BrandInquiry } from "@/lib/models/BrandInquiry";
 import { ProofUpload } from "@/lib/models/ProofUpload";
 import { User } from "@/lib/models/User";
-import { uploadsBucket } from "@/lib/private-uploads";
+import { R2ConfigurationError, uploadsBucket } from "@/lib/private-uploads";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string; proofId: string }> }) {
   const { userId } = await auth();
@@ -22,7 +22,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     if (!object) return NextResponse.json({ error: "Proof file not found." }, { status: 404 });
     return new Response(object.body, { headers: { "Content-Type": proof.mimeType, "Content-Disposition": "inline", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });
   } catch (error) {
-    const message = error instanceof Error && error.message.includes("BRANZZO_UPLOADS") ? error.message : "Could not retrieve proof.";
+    const message = error instanceof R2ConfigurationError ? error.message : "Could not retrieve proof.";
     return NextResponse.json({ error: message }, { status: 503 });
   }
 }
