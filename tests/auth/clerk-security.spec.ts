@@ -32,6 +32,11 @@ test("marketing legal pages keep their Clerk-aware navbar under the root provide
     expect(page).not.toMatch(/connectDB|mongoose|mongodb|@\/lib\/db|@\/lib\/queries/);
     expect(page).not.toContain("force-dynamic");
   }
+
+  const pricingPage = fs.readFileSync(path.join(process.cwd(), "app/pricing/page.tsx"), "utf8");
+  expect(pricingPage).toContain("<MarketingNavbar />");
+  expect(pricingPage).not.toMatch(/connectDB|mongoose|mongodb|@\/lib\/db|@\/lib\/queries/);
+  expect(pricingPage).not.toContain("force-dynamic");
 });
 
 test("Clerk middleware covers public creator discovery and optional navigation auth without protecting them", () => {
