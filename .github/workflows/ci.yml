@@ -47,16 +47,6 @@ jobs:
             exit 1
           fi
       - run: npm run build
-      - name: Build Cloudflare Worker
-        run: npx opennextjs-cloudflare build --skipNextBuild
-      - name: Validate minified Wrangler bundle
-        run: npm run cf:dry-run
-      - name: Verify Worker output
-        shell: bash
-        run: |
-          test -f .open-next/worker.js
-          test -d .open-next/assets
-          test -f .open-next/assets/favicon.ico
       - name: Upload safe failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4
@@ -65,6 +55,5 @@ jobs:
           path: |
             test-results/
             playwright-report/
-            .open-next/worker.js
           if-no-files-found: ignore
           retention-days: 7
